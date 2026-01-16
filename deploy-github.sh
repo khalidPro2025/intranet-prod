@@ -1,93 +1,71 @@
 #!/bin/bash
 # ============================================================
-# Script de déploiement automatique GitHub + SSH
-# Projet  : intranet-prod
-# Auteur  : Khalid Pro
+# Déploiement automatique GitHub + SSH + création dépôt si absent
 # ============================================================
 
 set -e
 
 # === Variables ===
 GIT_USER="khalidPro2025"
-REPO_NAME="intranet-prod"
+REPO_NAME="devops-projects-lab"
 BRANCH="main"
-SSH_KEY_PATH="$HOME/.ssh/id_ed25519"
-SSH_PUB_KEY="$HOME/.ssh/id_ed25519.pub"
-SSH_EMAIL="${GIT_USER}@github.com"
 REMOTE_URL="git@github.com:${GIT_USER}/${REPO_NAME}.git"
+SSH_KEY="$HOME/.ssh/id_ed25519"
 
-echo ""
-echo "[INIT] Déploiement automatique de $REPO_NAME vers GitHub..."
-echo "================================================================"
-
-# === Étape 1 : Génération clé SSH si absente ===
-if [ ! -f "$SSH_KEY_PATH" ]; then
-    echo "[SSH] Création d'une nouvelle clé SSH..."
-    ssh-keygen -t ed25519 -C "$SSH_EMAIL" -f "$SSH_KEY_PATH" -N ""
-else
-    echo "[SSH] Clé SSH existante détectée ($SSH_KEY_PATH)"
+# Pour la création automatique du dépôt via API GitHub
+# ⚠️ Tu dois définir ton token GitHub dans la variable d'environnement GITHUB_TOKEN
+if [ -z "$GITHUB_TOKEN" ]; then
+    echo "[ERREUR] GITHUB_TOKEN non défini. Exporte-le avant :"
+    echo "export GITHUB_TOKEN='ton_token_ici'"
+    exit 1
 fi
 
-# === Étape 2 : Démarrage de l'agent SSH ===
-echo "[SSH] Chargement de la clé dans l'agent..."
+echo "[INIT] Déploiement GitHub : $REPO_NAME"
+
+# === SSH ===
+if [ ! -f "$SSH_KEY" ]; then
+    echo "[SSH] Génération d'une clé SSH..."
+    ssh-keygen -t ed25519 -C "${GIT_USER}@github.com" -f "$SSH_KEY" -N ""
+fi
+
 eval "$(ssh-agent -s)" >/dev/null
-ssh-add "$SSH_KEY_PATH"
+ssh-add "$SSH_KEY"
 
-# === Étape 3 : Test connexion SSH → GitHub ===
-echo "[TEST] Vérification de la connexion SSH à GitHub..."
-if ssh -T git@github.com 2>&1 | grep -qi "successfully authenticated"; then
-    echo "[SSH] Authentification GitHub OK."
+if ! ssh -T git@github.com 2>&1 | grep -qi "successfully authenticated"; then
+    echo "[ERREUR] Clé SSH non enregistrée sur GitHub"
+    cat "$SSH_KEY.pub"
+    exit 1
+fi
+
+# === Création dépôt via API si absent ===
+if ! curl -s -H "Authorization: token $GITHUB_TOKEN" \
+        "https://api.github.com/repos/$GIT_USER/$REPO_NAME" | grep -q '"full_name"'; then
+    echo "[API] Dépôt non trouvé → Création via API..."
+    curl -s -X POST -H "Authorization: token $GITHUB_TOKEN" \
+        -d "{\"name\": \"$REPO_NAME\", \"private\": false}" \
+        https://api.github.com/user/repos
+    echo "[API] Dépôt créé : $REPO_NAME"
 else
-    echo "[SSH] Connexion échouée !"
-    echo "👉 Copie cette clé publique dans GitHub :"
-    cat "$SSH_PUB_KEY"
-    exit 1
+    echo "[API] Dépôt déjà existant"
 fi
 
-# === Étape 4 : Vérifier que le dépôt existe ===
-if ! ssh -T git@github.com 2>&1 | grep -q "$GIT_USER"; then
-    echo "[ERROR] Vérifie que le dépôt $REPO_NAME existe sur GitHub."
-    exit 1
-fi
-
-# === Étape 5 : Initialisation Git si nécessaire ===
+# === Git init & remote ===
 if [ ! -d ".git" ]; then
-    echo "[GIT] Initialisation du dépôt local..."
     git init
     git branch -M "$BRANCH"
 fi
 
-# === Étape 6 : Configuration remote ===
-if git remote get-url origin &>/dev/null; then
-    echo "[GIT] Remote déjà configuré : $(git remote get-url origin)"
-else
-    echo "[GIT] Ajout du remote : $REMOTE_URL"
-    git remote add origin "$REMOTE_URL"
-fi
+git remote remove origin 2>/dev/null || true
+git remote add origin "$REMOTE_URL"
 
-# === Étape 7 : Ajout & commit des fichiers ===
+# === Commit & Push ===
 git add .
-if git rev-parse HEAD >/dev/null 2>&1; then
-    if git diff-index --quiet HEAD --; then
-        echo "[GIT] Aucun changement à commit."
-    else
-        COMMIT_MSG="Update intranet-prod - $(date '+%Y-%m-%d %H:%M:%S')"
-        echo "[GIT] Commit : $COMMIT_MSG"
-        git commit -m "$COMMIT_MSG"
-    fi
+if git diff-index --quiet HEAD --; then
+    echo "[GIT] Aucun changement à commit"
 else
-    echo "[GIT] Premier commit initial..."
-    git commit -m "Initial commit - intranet-prod"
+    git commit -m "Import DevOps projects portfolio"
 fi
 
-# === Étape 8 : Push vers GitHub ===
-echo "[GIT] Push vers GitHub..."
-git push -u origin "$BRANCH" --force
+git push -u origin "$BRANCH"
 
-echo ""
-echo "================================================================"
-echo "Déploiement $REPO_NAME terminé avec succès."
-echo "URL GitHub : https://github.com/${GIT_USER}/${REPO_NAME}"
-echo "Clé SSH utilisée : $(basename "$SSH_KEY_PATH")"
-echo "Date : $(date)"
-echo "================================================================"
+echo "✅ Import terminé : https://github.com/${GIT_USER}/${REPO_NAME}"
