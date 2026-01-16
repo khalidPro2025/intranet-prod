@@ -1,0 +1,5 @@
+api           IN A  api
+web           IN A  web
+db            IN A  db
+proxy         IN A  proxy
+dns           IN A  dns

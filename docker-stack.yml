@@ -1,0 +1,51 @@
+version: "3.9"
+
+services:
+  reverse-proxy:
+    image: intranet/reverse-proxy
+    ports:
+      - "80:80"
+    deploy:
+      replicas: 2
+    networks:
+      - frontend
+      - backend
+
+  web:
+    image: intranet/web
+    deploy:
+      replicas: 2
+    networks:
+      - frontend
+      - dns_net
+
+  api:
+    image: intranet/api
+    deploy:
+      replicas: 2
+    networks:
+      - backend
+      - dns_net
+
+  db:
+    image: intranet/db
+    volumes:
+      - db_data:/var/lib/mysql
+    networks:
+      - backend
+
+  dns:
+    image: intranet/dns
+    networks:
+      - dns_net
+
+networks:
+  frontend:
+    driver: overlay
+  backend:
+    driver: overlay
+  dns_net:
+    driver: overlay
+
+volumes:
+  db_data:

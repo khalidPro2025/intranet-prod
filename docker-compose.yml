@@ -1,0 +1,42 @@
+version: "3.9"
+
+services:
+  reverse-proxy:
+    build: ./reverse-proxy
+    ports:
+      - "8080:80"
+    networks:
+      - frontend
+      - backend
+
+  web:
+    build: ./web
+    networks:
+      - frontend
+      - dns_net
+
+  api:
+    build: ./api
+    networks:
+      - backend
+      - dns_net
+
+  db:
+    build: ./db
+    volumes:
+      - db_data:/var/lib/mysql
+    networks:
+      - backend
+
+  dns:
+    build: ./dns
+    networks:
+      - dns_net
+
+networks:
+  frontend:
+  backend:
+  dns_net:
+
+volumes:
+  db_data:

@@ -1,0 +1,27 @@
+Test 3 — DNS interne (Bind9)
+docker-compose exec web sh
+apk add bind-tools
+nslookup api
+nslookup web
+nslookup db
+
+Test 4 — Base de données MySQL
+docker-compose exec db mysql -uroot -proot intranet
+SHOW TABLES;
+
+
+PASSAGE EN PRODUCTION
+docker swarm init
+
+Construire et taguer les images
+docker build -t intranet/web ./web
+docker build -t intranet/api ./api
+docker build -t intranet/db ./db
+docker build -t intranet/dns ./dns
+docker build -t intranet/reverse-proxy ./reverse-proxy
+
+Déployer la stack
+docker stack deploy -c docker-stack.yml intranet
+docker service ls
+docker stack ps intranet
+
